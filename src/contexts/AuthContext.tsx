@@ -1,0 +1,667 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  createUserWithEmailAndPassword,
+  EmailAuthProvider,
+  linkWithCredential,
+  linkWithPopup,
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInAnonymously,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updateProfile,
+  User,
+} from 'firebase/auth';
+import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
+import { auth, db, googleProvider, handleFirestoreError, OperationType } from '../firebase';
+import {
+  ensureUserProfile,
+  resolvePendingOnlineShot,
+  updatePresence,
+  updateProfileDisplayName,
+} from '../services/onlineService';
+import {
+  FriendEntry,
+  FriendRequestDoc,
+  GameInviteDoc,
+  isProfileOnline,
+  OnlineGameDoc,
+  PublicProfile,
+} from '../types/online';
+
+export type AuthProviderKind = 'anonymous' | 'password' | 'google';
+
+interface AuthContextValue {
+  user: User | null;
+  profile: PublicProfile | null;
+  authReady: boolean;
+  signingIn: boolean;
+  authError: string | null;
+  authProviderType: AuthProviderKind | null;
+  isAnonymousGuest: boolean;
+  friends: FriendEntry[];
+  friendProfiles: Record<string, PublicProfile>;
+  incomingRequests: FriendRequestDoc[];
+  outgoingRequests: FriendRequestDoc[];
+  incomingInvites: GameInviteDoc[];
+  myOnlineGames: OnlineGameDoc[];
+  isFriendOnline: (uid: string) => boolean;
+  signInAsGuest: (displayName: string) => Promise<boolean>;
+  signInWithEmail: (email: string, password: string) => Promise<boolean>;
+  registerWithEmail: (displayName: string, email: string, password: string) => Promise<boolean>;
+  sendPasswordReset: (email: string) => Promise<boolean>;
+  sendVerificationEmail: () => Promise<boolean>;
+  linkGuestWithEmail: (email: string, password: string) => Promise<boolean>;
+  linkGuestWithGoogle: () => Promise<boolean>;
+  signInWithGoogle: () => Promise<boolean>;
+  signOutUser: () => Promise<void>;
+  updateDisplayName: (nextName: string) => Promise<string>;
+  clearAuthError: () => void;
+}
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+function mapFirebaseAuthError(error: unknown, fallbackMessage: string): string {
+  const code = (error as { code?: string })?.code || '';
+  switch (code) {
+    case 'auth/operation-not-allowed':
+      return 'Bu giriş yöntemi henüz Firebase Console ayarlarından etkinleştirilmemiş.';
+    case 'auth/invalid-email':
+      return 'Lütfen geçerli bir e-posta adresi girin.';
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+    case 'auth/invalid-credential':
+      return 'E-posta adresi veya şifre hatalı.';
+    case 'auth/email-already-in-use':
+      return 'Bu e-posta adresi zaten kayıtlı. Giriş Yap sekmesini kullanabilirsiniz.';
+    case 'auth/credential-already-in-use':
+      return 'Bu hesap başka bir kullanıcıya bağlı. Doğrudan o hesapla giriş yapabilirsiniz.';
+    case 'auth/weak-password':
+      return 'Şifreniz en az 6 karakter olmalıdır.';
+    case 'auth/too-many-requests':
+      return 'Çok fazla deneme yapıldı. Lütfen biraz bekleyip tekrar deneyin.';
+    case 'auth/network-request-failed':
+      return 'Ağ bağlantısı kurulamadı. İnternet bağlantınızı kontrol edin.';
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'Giriş penceresi kapatıldı. İstediğiniz zaman tekrar deneyebilirsiniz.';
+    case 'auth/popup-blocked':
+      return 'Tarayıcı açılır pencereyi engelledi. Lütfen açılır pencerelere izin verin.';
+    case 'auth/unauthorized-domain':
+      return `Bu alan adı (${window.location.hostname}) henüz Firebase Yetkili Alan Adları listesinde değil.`;
+    case 'auth/requires-recent-login':
+      return 'Güvenlik için bu işlemden önce yeniden giriş yapmanız gerekiyor.';
+    case 'auth/provider-already-linked':
+      return 'Bu hesap zaten başka bir giriş yöntemine bağlı.';
+    default:
+      return fallbackMessage;
+  }
+}
+
+function resolveProviderKind(user: User | null): AuthProviderKind | null {
+  if (!user) return null;
+  if (user.isAnonymous) return 'anonymous';
+  if (user.providerData.some((p) => p.providerId === 'google.com')) return 'google';
+  return 'password';
+}
+
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [user, setUser] = useState<User | null>(null);
+  const [profile, setProfile] = useState<PublicProfile | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [signingIn, setSigningIn] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const pendingDisplayNameRef = useRef<string | null>(null);
+
+  const [friends, setFriends] = useState<FriendEntry[]>([]);
+  const [friendProfiles, setFriendProfiles] = useState<Record<string, PublicProfile>>({});
+  const [incomingRequests, setIncomingRequests] = useState<FriendRequestDoc[]>([]);
+  const [outgoingRequests, setOutgoingRequests] = useState<FriendRequestDoc[]>([]);
+  const [incomingInvites, setIncomingInvites] = useState<GameInviteDoc[]>([]);
+  const [myOnlineGames, setMyOnlineGames] = useState<OnlineGameDoc[]>([]);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+      setUser(nextUser);
+      if (!nextUser) {
+        setProfile(null);
+        setFriends([]);
+        setFriendProfiles({});
+        setIncomingRequests([]);
+        setOutgoingRequests([]);
+        setIncomingInvites([]);
+        setMyOnlineGames([]);
+        setAuthReady(true);
+        return;
+      }
+
+      const preferred = pendingDisplayNameRef.current || undefined;
+      pendingDisplayNameRef.current = null;
+      try {
+        const ensured = await ensureUserProfile(nextUser, preferred);
+        setProfile(ensured);
+      } catch (err) {
+        console.error('Profil oluşturma hatası:', err);
+      } finally {
+        setAuthReady(true);
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  // Subscribe to own public profile + friends + requests + game invites when signed in
+  useEffect(() => {
+    if (!user) return;
+    const uid = user.uid;
+
+    const unsubProfile = onSnapshot(
+      doc(db, 'publicProfiles', uid),
+      (snap) => {
+        if (snap.exists()) {
+          setProfile(snap.data() as PublicProfile);
+        }
+      },
+      (error) => handleFirestoreError(error, OperationType.GET, `publicProfiles/${uid}`),
+    );
+
+    const unsubFriends = onSnapshot(
+      collection(db, 'users', uid, 'friends'),
+      (snap) => {
+        const list = snap.docs.map((d) => d.data() as FriendEntry);
+        list.sort((a, b) => a.displayName.localeCompare(b.displayName, 'tr'));
+        setFriends(list);
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, `users/${uid}/friends`),
+    );
+
+    const unsubInReq = onSnapshot(
+      query(collection(db, 'friendRequests'), where('toUid', '==', uid)),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<FriendRequestDoc, 'id'>) }))
+          .filter((r) => r.status === 'pending');
+        setIncomingRequests(list);
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'friendRequests'),
+    );
+
+    const unsubOutReq = onSnapshot(
+      query(collection(db, 'friendRequests'), where('fromUid', '==', uid)),
+      (snap) => {
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<FriendRequestDoc, 'id'>) }))
+          .filter((r) => r.status === 'pending');
+        setOutgoingRequests(list);
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'friendRequests'),
+    );
+
+    const unsubInvites = onSnapshot(
+      query(collection(db, 'gameInvites'), where('toUid', '==', uid)),
+      (snap) => {
+        const now = Date.now();
+        const list = snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as Omit<GameInviteDoc, 'id'>) }))
+          .filter((inv) => {
+            if (inv.status !== 'pending') return false;
+            if (!inv.createdAt) return true;
+            return now - inv.createdAt.toMillis() < 15 * 60 * 1000;
+          });
+        setIncomingInvites(list);
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'gameInvites'),
+    );
+
+    const p1Map = new Map<string, OnlineGameDoc>();
+    const p2Map = new Map<string, OnlineGameDoc>();
+    const hostMap = new Map<string, OnlineGameDoc>();
+
+    const syncMergedGames = () => {
+      const merged = new Map<string, OnlineGameDoc>();
+      for (const [id, g] of p1Map) merged.set(id, g);
+      for (const [id, g] of p2Map) merged.set(id, g);
+      for (const [id, g] of hostMap) merged.set(id, g);
+      const list = Array.from(merged.values()).sort(
+        (a, b) =>
+          (b.updatedAt?.toMillis() ?? b.createdAt?.toMillis() ?? 0) -
+          (a.updatedAt?.toMillis() ?? a.createdAt?.toMillis() ?? 0),
+      );
+      setMyOnlineGames(list);
+    };
+
+    const unsubP1Games = onSnapshot(
+      query(collection(db, 'battleshipGames'), where('p1Uid', '==', uid)),
+      (snap) => {
+        p1Map.clear();
+        for (const d of snap.docs) {
+          p1Map.set(d.id, { id: d.id, ...(d.data() as Omit<OnlineGameDoc, 'id'>) });
+        }
+        syncMergedGames();
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'battleshipGames'),
+    );
+
+    const unsubP2Games = onSnapshot(
+      query(collection(db, 'battleshipGames'), where('p2Uid', '==', uid)),
+      (snap) => {
+        p2Map.clear();
+        for (const d of snap.docs) {
+          p2Map.set(d.id, { id: d.id, ...(d.data() as Omit<OnlineGameDoc, 'id'>) });
+        }
+        syncMergedGames();
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'battleshipGames'),
+    );
+
+    const unsubHostGames = onSnapshot(
+      query(collection(db, 'battleshipGames'), where('hostUid', '==', uid)),
+      (snap) => {
+        hostMap.clear();
+        for (const d of snap.docs) {
+          hostMap.set(d.id, { id: d.id, ...(d.data() as Omit<OnlineGameDoc, 'id'>) });
+        }
+        syncMergedGames();
+      },
+      (error) => handleFirestoreError(error, OperationType.LIST, 'battleshipGames'),
+    );
+
+    return () => {
+      unsubProfile();
+      unsubFriends();
+      unsubInReq();
+      unsubOutReq();
+      unsubInvites();
+      unsubP1Games();
+      unsubP2Games();
+      unsubHostGames();
+    };
+  }, [user]);
+
+  const resolvingShotsRef = useRef<Set<string>>(new Set());
+
+  // Automatically resolve incoming pending shots on any active online match where current user is the target
+  useEffect(() => {
+    if (!user) return;
+    const uid = user.uid;
+
+    for (const game of myOnlineGames) {
+      if (game.status !== 'playing' || !game.pendingShot) continue;
+      const isTarget =
+        (game.turn === '1' && game.p2Uid === uid) ||
+        (game.turn === '2' && game.p1Uid === uid);
+      if (!isTarget) continue;
+
+      const key = `${game.id}:${game.shots.length}:${game.pendingShot}`;
+      if (resolvingShotsRef.current.has(key)) continue;
+      resolvingShotsRef.current.add(key);
+
+      resolvePendingOnlineShot(game.id, uid)
+        .catch(() => {})
+        .finally(() => {
+          resolvingShotsRef.current.delete(key);
+        });
+    }
+  }, [myOnlineGames, user]);
+
+  // Subscribe to each accepted friend's public profile for real-time online status
+  useEffect(() => {
+    if (!user || friends.length === 0) {
+      setFriendProfiles({});
+      return;
+    }
+
+    const unsubs = friends.map((f) =>
+      onSnapshot(
+        doc(db, 'publicProfiles', f.friendUid),
+        (snap) => {
+          if (snap.exists()) {
+            const p = snap.data() as PublicProfile;
+            setFriendProfiles((prev) => ({ ...prev, [f.friendUid]: p }));
+          }
+        },
+        (error) =>
+          handleFirestoreError(error, OperationType.GET, `publicProfiles/${f.friendUid}`),
+      ),
+    );
+
+    return () => {
+      unsubs.forEach((u) => u());
+    };
+  }, [friends, user]);
+
+  // Presence heartbeat every 40 seconds + visibility change handling
+  useEffect(() => {
+    if (!user || !profile) return;
+
+    const beat = (online: boolean) => {
+      updatePresence(profile, online).catch(() => {});
+    };
+
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        beat(true);
+      }
+    }, 40_000);
+
+    const handleVisibility = () => {
+      beat(document.visibilityState === 'visible');
+    };
+
+    const handlePageHide = () => {
+      beat(false);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [profile, user]);
+
+  const signInAsGuest = useCallback(async (displayName: string): Promise<boolean> => {
+    const clean = displayName.trim().slice(0, 60);
+    if (!clean) {
+      setAuthError('Lütfen devam etmeden önce bir takma ad girin.');
+      return false;
+    }
+    setSigningIn(true);
+    setAuthError(null);
+    pendingDisplayNameRef.current = clean;
+    try {
+      const cred = await signInAnonymously(auth);
+      await updateProfile(cred.user, { displayName: clean }).catch(() => {});
+      const ensured = await ensureUserProfile(cred.user, clean);
+      setProfile(ensured);
+      return true;
+    } catch (error: unknown) {
+      pendingDisplayNameRef.current = null;
+      setAuthError(
+        mapFirebaseAuthError(error, 'Misafir oturumu başlatılamadı. Lütfen tekrar deneyin.'),
+      );
+      return false;
+    } finally {
+      setSigningIn(false);
+    }
+  }, []);
+
+  const signInWithEmail = useCallback(async (email: string, password: string): Promise<boolean> => {
+    const cleanEmail = email.trim();
+    if (!cleanEmail || !password) {
+      setAuthError('Lütfen e-posta adresinizi ve şifrenizi girin.');
+      return false;
+    }
+    setSigningIn(true);
+    setAuthError(null);
+    try {
+      await signInWithEmailAndPassword(auth, cleanEmail, password);
+      return true;
+    } catch (error: unknown) {
+      setAuthError(
+        mapFirebaseAuthError(error, 'E-posta ile giriş yapılamadı. Lütfen tekrar deneyin.'),
+      );
+      return false;
+    } finally {
+      setSigningIn(false);
+    }
+  }, []);
+
+  const registerWithEmail = useCallback(
+    async (displayName: string, email: string, password: string): Promise<boolean> => {
+      const cleanName = displayName.trim().slice(0, 60);
+      const cleanEmail = email.trim();
+      if (!cleanName) {
+        setAuthError('Lütfen görünen adınızı girin.');
+        return false;
+      }
+      if (!cleanEmail) {
+        setAuthError('Lütfen geçerli bir e-posta adresi girin.');
+        return false;
+      }
+      if (password.length < 6) {
+        setAuthError('Şifreniz en az 6 karakter olmalıdır.');
+        return false;
+      }
+      setSigningIn(true);
+      setAuthError(null);
+      pendingDisplayNameRef.current = cleanName;
+      try {
+        const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+        await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
+        await sendEmailVerification(cred.user).catch(() => {});
+        const ensured = await ensureUserProfile(cred.user, cleanName);
+        setProfile(ensured);
+        return true;
+      } catch (error: unknown) {
+        pendingDisplayNameRef.current = null;
+        setAuthError(
+          mapFirebaseAuthError(error, 'Hesap oluşturulamadı. Lütfen tekrar deneyin.'),
+        );
+        return false;
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    [],
+  );
+
+  const sendPasswordReset = useCallback(async (email: string): Promise<boolean> => {
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      setAuthError('Şifre sıfırlama bağlantısı için e-posta adresinizi girin.');
+      return false;
+    }
+    setSigningIn(true);
+    setAuthError(null);
+    try {
+      await sendPasswordResetEmail(auth, cleanEmail);
+      return true;
+    } catch (error: unknown) {
+      setAuthError(
+        mapFirebaseAuthError(error, 'Şifre sıfırlama e-postası gönderilemedi.'),
+      );
+      return false;
+    } finally {
+      setSigningIn(false);
+    }
+  }, []);
+
+  const sendVerificationEmail = useCallback(async (): Promise<boolean> => {
+    if (!auth.currentUser) return false;
+    setSigningIn(true);
+    setAuthError(null);
+    try {
+      await sendEmailVerification(auth.currentUser);
+      return true;
+    } catch (error: unknown) {
+      setAuthError(
+        mapFirebaseAuthError(error, 'Doğrulama e-postası gönderilemedi. Biraz sonra tekrar deneyin.'),
+      );
+      return false;
+    } finally {
+      setSigningIn(false);
+    }
+  }, []);
+
+  const linkGuestWithEmail = useCallback(
+    async (email: string, password: string): Promise<boolean> => {
+      const current = auth.currentUser;
+      if (!current || !current.isAnonymous) return false;
+      const cleanEmail = email.trim();
+      if (!cleanEmail) {
+        setAuthError('Lütfen geçerli bir e-posta adresi girin.');
+        return false;
+      }
+      if (password.length < 6) {
+        setAuthError('Şifreniz en az 6 karakter olmalıdır.');
+        return false;
+      }
+      setSigningIn(true);
+      setAuthError(null);
+      try {
+        const credential = EmailAuthProvider.credential(cleanEmail, password);
+        const res = await linkWithCredential(current, credential);
+        await res.user.reload().catch(() => {});
+        await sendEmailVerification(res.user).catch(() => {});
+        const refreshed = auth.currentUser ?? res.user;
+        setUser(refreshed);
+        const ensured = await ensureUserProfile(refreshed, profile?.displayName);
+        setProfile(ensured);
+        return true;
+      } catch (error: unknown) {
+        setAuthError(
+          mapFirebaseAuthError(error, 'E-posta hesaba bağlanamadı. Lütfen tekrar deneyin.'),
+        );
+        return false;
+      } finally {
+        setSigningIn(false);
+      }
+    },
+    [profile?.displayName],
+  );
+
+  const linkGuestWithGoogle = useCallback(async (): Promise<boolean> => {
+    const current = auth.currentUser;
+    if (!current || !current.isAnonymous) return false;
+    setSigningIn(true);
+    setAuthError(null);
+    try {
+      const res = await linkWithPopup(current, googleProvider);
+      await res.user.reload().catch(() => {});
+      const refreshed = auth.currentUser ?? res.user;
+      setUser(refreshed);
+      const ensured = await ensureUserProfile(refreshed, profile?.displayName);
+      setProfile(ensured);
+      return true;
+    } catch (error: unknown) {
+      setAuthError(
+        mapFirebaseAuthError(error, 'Google hesabı bağlanamadı. Lütfen tekrar deneyin.'),
+      );
+      return false;
+    } finally {
+      setSigningIn(false);
+    }
+  }, [profile?.displayName]);
+
+  const signInWithGoogle = useCallback(async (): Promise<boolean> => {
+    setSigningIn(true);
+    setAuthError(null);
+    try {
+      await signInWithPopup(auth, googleProvider);
+      return true;
+    } catch (error: unknown) {
+      setAuthError(
+        mapFirebaseAuthError(error, 'Google ile giriş yapılamadı. Lütfen tekrar deneyin.'),
+      );
+      return false;
+    } finally {
+      setSigningIn(false);
+    }
+  }, []);
+
+  const signOutUser = useCallback(async () => {
+    if (profile) {
+      await updatePresence(profile, false).catch(() => {});
+    }
+    await signOut(auth);
+  }, [profile]);
+
+  const updateDisplayName = useCallback(
+    async (nextName: string): Promise<string> => {
+      if (!profile) {
+        throw new Error('Görünen ad güncellemek için giriş yapmalısınız.');
+      }
+      const saved = await updateProfileDisplayName(profile, nextName);
+      if (auth.currentUser) {
+        await updateProfile(auth.currentUser, { displayName: saved }).catch(() => {});
+      }
+      setProfile((prev) => (prev ? { ...prev, displayName: saved } : prev));
+      return saved;
+    },
+    [profile],
+  );
+
+  const isFriendOnline = useCallback(
+    (uid: string) => isProfileOnline(friendProfiles[uid]),
+    [friendProfiles],
+  );
+
+  const authProviderType = useMemo(() => resolveProviderKind(user), [user]);
+  const isAnonymousGuest = Boolean(user?.isAnonymous);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      user,
+      profile,
+      authReady,
+      signingIn,
+      authError,
+      authProviderType,
+      isAnonymousGuest,
+      friends,
+      friendProfiles,
+      incomingRequests,
+      outgoingRequests,
+      incomingInvites,
+      myOnlineGames,
+      isFriendOnline,
+      signInAsGuest,
+      signInWithEmail,
+      registerWithEmail,
+      sendPasswordReset,
+      sendVerificationEmail,
+      linkGuestWithEmail,
+      linkGuestWithGoogle,
+      signInWithGoogle,
+      signOutUser,
+      updateDisplayName,
+      clearAuthError: () => setAuthError(null),
+    }),
+    [
+      authError,
+      authProviderType,
+      authReady,
+      friendProfiles,
+      friends,
+      incomingInvites,
+      incomingRequests,
+      isAnonymousGuest,
+      isFriendOnline,
+      linkGuestWithEmail,
+      linkGuestWithGoogle,
+      myOnlineGames,
+      outgoingRequests,
+      profile,
+      registerWithEmail,
+      sendPasswordReset,
+      sendVerificationEmail,
+      signInAsGuest,
+      signInWithEmail,
+      signInWithGoogle,
+      signOutUser,
+      signingIn,
+      updateDisplayName,
+      user,
+    ],
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+};
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
+  return ctx;
+}

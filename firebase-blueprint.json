@@ -1,0 +1,539 @@
+{
+  "entities": {
+    "UserPrivate": {
+      "title": "UserPrivate",
+      "description": "Private user account record containing optional email (empty for anonymous guest sessions) and assigned friend code.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "friendCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z2-9]{6}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "friendCode", "createdAt", "updatedAt"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Non-PII public player card and live presence heartbeat visible to signed-in friends and opponents.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "photoUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "friendCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z2-9]{6}$"
+        },
+        "isOnline": {
+          "type": "boolean"
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "photoUrl", "friendCode", "isOnline", "lastSeenAt", "updatedAt"]
+    },
+    "FriendCodeLookup": {
+      "title": "FriendCodeLookup",
+      "description": "Direct single-document lookup mapping a 6-character friend code to a user UID without collection listing.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z2-9]{6}$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "uid", "displayName", "createdAt"]
+    },
+    "FriendEntry": {
+      "title": "FriendEntry",
+      "description": "Accepted friend link stored under each user's friends subcollection.",
+      "type": "object",
+      "properties": {
+        "friendUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "photoUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "friendCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z2-9]{6}$"
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["friendUid", "displayName", "photoUrl", "friendCode", "requestId", "createdAt", "updatedAt"]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Pending or resolved friend request between two users.",
+      "type": "object",
+      "properties": {
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "fromPhoto": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "fromCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z2-9]{6}$"
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "toCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z2-9]{6}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "fromUid",
+        "fromName",
+        "fromPhoto",
+        "fromCode",
+        "toUid",
+        "toName",
+        "toCode",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GameInvite": {
+      "title": "GameInvite",
+      "description": "Direct match invitation from one accepted friend to another linked to an online Battleship room.",
+      "type": "object",
+      "properties": {
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "gameId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "timeControl": {
+          "type": "string",
+          "enum": ["untimed", "180+2", "300+0", "600+0"]
+        },
+        "hostColorPreference": {
+          "type": "string",
+          "enum": ["1", "2", "random"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined", "cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "fromUid",
+        "fromName",
+        "toUid",
+        "toName",
+        "gameId",
+        "timeControl",
+        "hostColorPreference",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BattleshipGame": {
+      "title": "BattleshipGame",
+      "description": "Real-time online Classic Battleship match room with public shot log, clocks, draw offers, and rematches.",
+      "type": "object",
+      "properties": {
+        "hostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "p1Uid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "p1Name": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "p2Uid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "p2Name": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "invitedUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "setup", "playing", "finished"]
+        },
+        "p1Ready": {
+          "type": "boolean"
+        },
+        "p2Ready": {
+          "type": "boolean"
+        },
+        "turn": {
+          "type": "string",
+          "enum": ["1", "2"]
+        },
+        "pendingShot": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 6
+        },
+        "shots": {
+          "type": "array",
+          "description": "Bounded shot log of compact 'seat:coord:outcome' strings (max 200 shots)."
+        },
+        "p1SunkShips": {
+          "type": "array",
+          "description": "Ship IDs sunk by Player 1 (max 5)."
+        },
+        "p2SunkShips": {
+          "type": "array",
+          "description": "Ship IDs sunk by Player 2 (max 5)."
+        },
+        "timeControl": {
+          "type": "string",
+          "enum": ["untimed", "180+2", "300+0", "600+0"]
+        },
+        "p1TimeMs": {
+          "type": "integer"
+        },
+        "p2TimeMs": {
+          "type": "integer"
+        },
+        "lastMoveAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "drawOfferBy": {
+          "type": "string",
+          "enum": ["", "1", "2"]
+        },
+        "winner": {
+          "type": "string",
+          "enum": ["", "1", "2", "draw"]
+        },
+        "endReason": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "rematchRequestedBy": {
+          "type": "string",
+          "enum": ["", "1", "2"]
+        },
+        "rematchGameId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "hostUid",
+        "p1Uid",
+        "p1Name",
+        "p2Uid",
+        "p2Name",
+        "invitedUid",
+        "status",
+        "p1Ready",
+        "p2Ready",
+        "turn",
+        "pendingShot",
+        "shots",
+        "p1SunkShips",
+        "p2SunkShips",
+        "timeControl",
+        "p1TimeMs",
+        "p2TimeMs",
+        "lastMoveAt",
+        "drawOfferBy",
+        "winner",
+        "endReason",
+        "rematchRequestedBy",
+        "rematchGameId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ShipBoard": {
+      "title": "ShipBoard",
+      "description": "Private secret ship fleet placement for one player in an online Battleship match, hidden from opponent until game completion.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ships": {
+          "type": "array",
+          "description": "Exactly 5 ship placement strings in 'id:row:col:dir' format."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "ships", "createdAt"]
+    },
+    "GameMessage": {
+      "title": "GameMessage",
+      "description": "In-match quick chat message scoped to the two participants of the parent game.",
+      "type": "object",
+      "properties": {
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "p1Uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "p2Uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "isPreset": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "senderUid",
+        "senderName",
+        "p1Uid",
+        "p2Uid",
+        "text",
+        "isPreset",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserPrivate" },
+      "description": "Private user record storing optional email and assigned friend code."
+    },
+    "/publicProfiles/{uid}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Non-PII public profile and live presence heartbeat."
+    },
+    "/friendCodes/{code}": {
+      "schema": { "$ref": "#/entities/FriendCodeLookup" },
+      "description": "Direct single-doc lookup by 6-character friend code."
+    },
+    "/users/{uid}/friends/{friendUid}": {
+      "schema": { "$ref": "#/entities/FriendEntry" },
+      "description": "Per-user accepted friend list subcollection."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Pending and resolved friend requests between users."
+    },
+    "/gameInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/GameInvite" },
+      "description": "Direct friend match invitations linked to online Battleship rooms."
+    },
+    "/battleshipGames/{gameId}": {
+      "schema": { "$ref": "#/entities/BattleshipGame" },
+      "description": "Real-time online Classic Battleship matches."
+    },
+    "/battleshipGames/{gameId}/boards/{boardUid}": {
+      "schema": { "$ref": "#/entities/ShipBoard" },
+      "description": "Secret per-player ship fleet layout readable only by the owner until match completion."
+    },
+    "/battleshipGames/{gameId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/GameMessage" },
+      "description": "In-match quick chat and short messages between active players."
+    }
+  }
+}
