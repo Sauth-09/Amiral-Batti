@@ -31,7 +31,7 @@ jobs:
 
       - name: Uygulamayı derle
         env:
-          VITE_BASE_PATH: /Satranc/
+          VITE_BASE_PATH: /Amiral-Batti/
         run: npm run build
 
       - name: Pages paketini yükle

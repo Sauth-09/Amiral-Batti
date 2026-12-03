@@ -37,6 +37,7 @@ import { FriendsModal } from './components/FriendsModal';
 import { FriendsPanel } from './components/FriendsPanel';
 import { AuthModal } from './components/AuthPanel';
 import { HomeView } from './components/HomeView';
+import { HowToPlayView } from './components/HowToPlayView';
 import { MyGamesView } from './components/MyGamesView';
 import { ProfileView } from './components/ProfileView';
 import { OnlineChatPanel } from './components/OnlineChatPanel';
@@ -111,7 +112,7 @@ import {
 import { formatShortDateTime } from './utils/dateTime';
 import { soundEngine } from './utils/sound';
 
-type AppScreen = 'home' | 'games' | 'friends' | 'profile' | 'play';
+type AppScreen = 'home' | 'games' | 'friends' | 'profile' | 'tutorial' | 'play';
 type GameStatus = 'PLAYING' | 'GAME_OVER';
 type PanelTab = 'moves' | 'chat' | 'details';
 type BoardFocus = 'attack' | 'defense';
@@ -2102,7 +2103,20 @@ export function App() {
             onOpenFriends={() => navigateToScreen('friends')}
             onOpenProfile={() => navigateToScreen('profile')}
             onOpenSettings={() => setSettingsOpen(true)}
+            onOpenTutorial={() => navigateToScreen('tutorial')}
             onOpenShare={() => setShareOpen(true)}
+          />
+        )}
+
+        {screen === 'tutorial' && (
+          <HowToPlayView
+            boardTheme={settings.boardTheme}
+            soundEnabled={settings.soundMove || settings.soundAlerts}
+            onBackHome={() => navigateToScreen('home')}
+            onNewGame={() => {
+              setInviteFriendTarget(null);
+              setNewGameOpen(true);
+            }}
           />
         )}
 

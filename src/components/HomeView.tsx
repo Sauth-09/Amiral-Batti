@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  BookOpen,
   ChevronRight,
   ExternalLink,
   Gamepad2,
@@ -28,6 +29,7 @@ interface HomeViewProps {
   onOpenFriends: () => void;
   onOpenProfile: () => void;
   onOpenSettings: () => void;
+  onOpenTutorial: () => void;
   onOpenShare: () => void;
 }
 
@@ -44,6 +46,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onOpenFriends,
   onOpenProfile,
   onOpenSettings,
+  onOpenTutorial,
   onOpenShare,
 }) => {
   const myTurnCount = activeGames.filter((g) => g.isMyTurn).length;
@@ -202,6 +205,27 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <p className="text-sm sm:text-base font-semibold text-gray-100">Ayarlar</p>
               <p className="text-xs text-gray-400 mt-0.5 truncate">
                 Tahta, ses, kurallar ve koordinatlar
+              </p>
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-gray-500 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenTutorial}
+          className="sm:col-span-2 text-left p-4 short-landscape:p-3.5 rounded-xl bg-[#1C2129] hover:bg-[#232933] border border-white/8 transition-colors flex items-center justify-between gap-3 min-h-[76px] sm:min-h-[84px] short-landscape:min-h-[68px] cursor-pointer"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-10 h-10 rounded-lg bg-[#12151A] border border-white/8 flex items-center justify-center shrink-0">
+              <BookOpen className="w-5 h-5 text-amber-400" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm sm:text-base font-semibold text-gray-100">
+                Amiral Battı Nasıl Oynanır
+              </p>
+              <p className="text-xs text-gray-400 mt-0.5 truncate">
+                Kurallar, filo düzeni ve adım adım etkileşimli öğretici
               </p>
             </div>
           </div>
