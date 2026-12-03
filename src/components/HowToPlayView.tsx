@@ -300,7 +300,7 @@ export const HowToPlayView: React.FC<HowToPlayViewProps> = ({
   const currentStepIdx = STEPS.findIndex((s) => s.id === step);
 
   return (
-    <div className="max-w-4xl mx-auto space-y-4 sm:space-y-5">
+    <div className="max-w-5xl mx-auto space-y-4 sm:space-y-5">
       {/* Header Card */}
       <section className="rounded-2xl bg-[#1C2129] border border-white/8 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
@@ -444,7 +444,7 @@ export const HowToPlayView: React.FC<HowToPlayViewProps> = ({
               <span className="font-mono-tabular">A–J · 1–10</span>
             </div>
 
-            <div className="max-w-[360px] mx-auto">
+            <div className="w-full max-w-[400px] mx-auto">
               <BattleshipGrid
                 mode="defense"
                 ships={SAMPLE_RULES_FLEET}
@@ -469,8 +469,8 @@ export const HowToPlayView: React.FC<HowToPlayViewProps> = ({
 
       {/* Step 2: Interactive Fleet Setup Practice */}
       {step === 'setup' && (
-        <section className="grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
-          <div className="w-full max-w-[400px] mx-auto lg:mx-0">
+        <section className="grid grid-cols-1 lg:grid-cols-[420px_1fr] xl:grid-cols-[460px_1fr] gap-4 sm:gap-5 items-start">
+          <div className="w-full max-w-[460px] mx-auto lg:max-w-none">
             <BattleshipGrid
               mode="setup"
               ships={practiceFleet}
@@ -592,8 +592,8 @@ export const HowToPlayView: React.FC<HowToPlayViewProps> = ({
 
       {/* Step 3: Interactive Battle & Shooting Practice */}
       {step === 'battle' && (
-        <section className="grid grid-cols-1 lg:grid-cols-[auto_1fr] gap-4 items-start">
-          <div className="w-full max-w-[400px] mx-auto lg:mx-0">
+        <section className="grid grid-cols-1 lg:grid-cols-[420px_1fr] xl:grid-cols-[460px_1fr] gap-4 sm:gap-5 items-start">
+          <div className="w-full max-w-[460px] mx-auto lg:max-w-none">
             <BattleshipGrid
               mode="attack"
               ships={drillComplete ? practiceEnemyFleet : []}
